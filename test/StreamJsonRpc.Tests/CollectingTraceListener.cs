@@ -2,7 +2,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using Microsoft.VisualStudio.Threading;
 using StreamJsonRpc;
 
 public class CollectingTraceListener : TraceListener

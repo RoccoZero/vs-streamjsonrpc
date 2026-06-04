@@ -1,14 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0</TargetFrameworks>
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(TargetFrameworks);net472</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <OutputType>exe</OutputType>
     <RootNamespace />
-    <!-- We only want warnings about providing CancellationToken when every target framework accepts it,
-         to avoid proliferation of #if sections in our test code.
-         So suppress it unless we're targeting the oldest framework among our targets. -->
-    <NoWarn Condition="'$(TargetFramework)'!='net472'">$(NoWarn);xUnit1051</NoWarn>
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
     <!-- Until https://github.com/eiriktsarpalis/PolyType/pull/234 merges, we must suppress CS0436 project-wide. -->
     <NoWarn>$(NoWarn);CS0436</NoWarn>
     <!-- This warning cannot be suppressed via #pragma https://github.com/eiriktsarpalis/PolyType/issues/196#issuecomment-3194972366 -->
@@ -18,7 +14,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\StreamJsonRpc.Tests\JsonRpcProxyGenerationTests.cs" Link="JsonRpcProxyGenerationTests.cs" />
     <Compile Include="..\StreamJsonRpc.Tests\UnreachableAssemblyTools.cs" Link="UnreachableAssemblyTools.cs" />
     <Compile Include="..\StreamJsonRpc.Tests\Usings.cs" Link="Usings.cs" />
   </ItemGroup>
@@ -31,18 +26,11 @@
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.AspNetCore" />
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
-    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" PrivateAssets="all" />
-    <PackageReference Include="System.IO.Pipes" />
-    <PackageReference Include="System.Net.Http" />
-    <PackageReference Include="System.Threading.Tasks.Dataflow" />
     <PackageReference Include="System.ValueTuple" />
     <PackageReference Include="xunit.combinatorial" />
     <PackageReference Include="xunit.runner.console" />
     <PackageReference Include="xunit.stafact" />
     <PackageReference Include="xunit.v3.mtp-v2" />
-  </ItemGroup>
-  <ItemGroup>
-    <Reference Include="Microsoft.CSharp" Condition=" '$(TargetFramework)' == 'net472' " />
   </ItemGroup>
   <Import Project="..\UnreachableAssembly.targets" />
   <Import Project="$(RepoRootPath)src\AnalyzerUser.targets" />

@@ -79,8 +79,7 @@ public class JsonRpcTargetOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The target object may implement <see cref="System.IAsyncDisposable"/>,
-    /// <see cref="Microsoft.VisualStudio.Threading.IAsyncDisposable"/> or <see cref="IDisposable"/>.
+    /// The target object may implement <see cref="System.IAsyncDisposable"/> or <see cref="IDisposable"/>.
     /// The first implemented interface from this list is the one whose dispose method will be invoked.
     /// </para>
     /// <para>

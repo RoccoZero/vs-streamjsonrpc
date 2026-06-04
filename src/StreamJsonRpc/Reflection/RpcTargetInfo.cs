@@ -67,10 +67,6 @@ internal class RpcTargetInfo : System.IAsyncDisposable
                     {
                         await asyncDisposableTarget.DisposeAsync().ConfigureAwait(false);
                     }
-                    else if (target is Microsoft.VisualStudio.Threading.IAsyncDisposable vsAsyncDisposableTarget)
-                    {
-                        await vsAsyncDisposableTarget.DisposeAsync().ConfigureAwait(false);
-                    }
                     else if (target is IDisposable disposableTarget)
                     {
                         disposableTarget.Dispose();

@@ -1,7 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using Microsoft.VisualStudio.Threading;
 using StreamJsonRpc.Protocol;
 
 namespace StreamJsonRpc;
@@ -16,7 +15,7 @@ namespace StreamJsonRpc;
 /// and may be made from any thread.
 /// The caller must take care to call <see cref="ReadAsync(CancellationToken)"/> sequentially.
 /// </remarks>
-public abstract class MessageHandlerBase : IJsonRpcMessageHandler, IDisposableObservable, Microsoft.VisualStudio.Threading.IAsyncDisposable
+public abstract class MessageHandlerBase : IJsonRpcMessageHandler, IDisposableObservable, IAsyncDisposable
 {
     /// <summary>
     /// The source of a token that is canceled when this instance is disposed.
@@ -26,7 +25,7 @@ public abstract class MessageHandlerBase : IJsonRpcMessageHandler, IDisposableOb
     /// <summary>
     /// A semaphore acquired while sending a message.
     /// </summary>
-    private readonly AsyncSemaphore sendingSemaphore = new AsyncSemaphore(1);
+    private readonly SemaphoreSlim sendingSemaphore = new SemaphoreSlim(1, 1);
 
     /// <summary>
     /// The sync object to lock when inspecting and mutating the <see cref="state"/> field.
@@ -179,7 +178,8 @@ public abstract class MessageHandlerBase : IJsonRpcMessageHandler, IDisposableOb
 
         try
         {
-            using (await this.sendingSemaphore.EnterAsync(cancellationToken).ConfigureAwait(false))
+            await this.sendingSemaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
                 this.SetState(MessageHandlerState.Writing);
                 try
@@ -211,6 +211,10 @@ public abstract class MessageHandlerBase : IJsonRpcMessageHandler, IDisposableOb
                     }
                 }
             }
+            finally
+            {
+                this.sendingSemaphore.Release();
+            }
         }
         catch (ObjectDisposedException)
         {
@@ -235,7 +239,7 @@ public abstract class MessageHandlerBase : IJsonRpcMessageHandler, IDisposableOb
     /// <summary>
     /// Disposes this instance, and cancels any pending read or write operations.
     /// </summary>
-    public virtual async Task DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         if (!this.disposalTokenSource.IsCancellationRequested)
         {

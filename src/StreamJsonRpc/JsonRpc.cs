@@ -9,8 +9,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
-using Microsoft.VisualStudio.Threading;
-using Newtonsoft.Json;
 using StreamJsonRpc;
 using StreamJsonRpc.Protocol;
 using StreamJsonRpc.Reflection;
@@ -27,11 +25,6 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// The <see cref="System.Threading.SynchronizationContext"/> to use to schedule work on the threadpool.
     /// </summary>
     internal static readonly SynchronizationContext DefaultSynchronizationContext = new SynchronizationContext();
-
-    /// <summary>
-    /// The name of the top-level field that we add to JSON-RPC messages to track JoinableTask context to mitigate deadlocks.
-    /// </summary>
-    private const string JoinableTaskTokenHeaderName = "joinableTaskToken";
 
     /// <summary>
     /// A singleton error object that can be returned by <see cref="DispatchIncomingRequestAsync(JsonRpcRequest)"/> in error cases
@@ -133,18 +126,6 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     private SynchronizationContext? synchronizationContext;
 
     /// <summary>
-    /// Backing field for the <see cref="JoinableTaskFactory"/> property.
-    /// </summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private JoinableTaskFactory? joinableTaskFactory;
-
-    /// <summary>
-    /// Backing field for the <see cref="JoinableTaskTokenTracker"/> property.
-    /// </summary>
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    private JoinableTaskTokenTracker joinableTaskTracker = JoinableTaskTokenTracker.Default;
-
-    /// <summary>
     /// Backing field for the <see cref="CancellationStrategy"/> property.
     /// </summary>
     private ICancellationStrategy? cancellationStrategy;
@@ -178,42 +159,6 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// Backing field for the <see cref="IJsonRpcFormatterCallbacks.ResponseSent"/> event.
     /// </summary>
     private EventHandler<JsonRpcResponseEventArgs>? responseSent;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="JsonRpc"/> class that uses
-    /// <see cref="HeaderDelimitedMessageHandler"/> around messages serialized using the
-    /// <see cref="JsonMessageFormatter"/>.
-    /// </summary>
-    /// <param name="stream">The full duplex stream used to transmit and receive messages.</param>
-    /// <remarks>
-    /// It is important to call <see cref="StartListening"/> to begin receiving messages.
-    /// </remarks>
-    [RequiresDynamicCode(RuntimeReasons.Formatters), RequiresUnreferencedCode(RuntimeReasons.Formatters)]
-    public JsonRpc(Stream stream)
-        : this(new HeaderDelimitedMessageHandler(Requires.NotNull(stream, nameof(stream)), stream, new JsonMessageFormatter()))
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="JsonRpc"/> class that uses
-    /// <see cref="HeaderDelimitedMessageHandler"/> around messages serialized using the
-    /// <see cref="JsonMessageFormatter"/>.
-    /// </summary>
-    /// <param name="sendingStream">The stream used to transmit messages. May be null.</param>
-    /// <param name="receivingStream">The stream used to receive messages. May be null.</param>
-    /// <param name="target">An optional target object to invoke when incoming RPC requests arrive.</param>
-    /// <remarks>
-    /// It is important to call <see cref="StartListening"/> to begin receiving messages.
-    /// </remarks>
-    [RequiresDynamicCode(RuntimeReasons.Formatters), RequiresUnreferencedCode(RuntimeReasons.Formatters)]
-    public JsonRpc(Stream? sendingStream, Stream? receivingStream, object? target = null)
-        : this(new HeaderDelimitedMessageHandler(sendingStream, receivingStream, new JsonMessageFormatter()))
-    {
-        if (target is not null)
-        {
-            this.AddLocalRpcTarget(target);
-        }
-    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="JsonRpc"/> class.
@@ -259,7 +204,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
         // Default to preserving order of incoming messages since so many users assume this is the behavior.
         // If ordering is not required and higher throughput is desired, the owner of this instance can clear this property
         // so that all incoming messages are queued to the threadpool, allowing immediate concurrency.
-        this.SynchronizationContext = new NonConcurrentSynchronizationContext(sticky: false);
+        this.SynchronizationContext = new NonConcurrentSynchronizationContext();
         this.CancellationStrategy = new StandardCancellationStrategy(this);
     }
 
@@ -471,48 +416,6 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     }
 
     /// <summary>
-    /// Gets or sets the <see cref="JoinableTaskFactory"/> to participate in to mitigate deadlocks with the main thread.
-    /// </summary>
-    /// <value>Defaults to null.</value>
-    public JoinableTaskFactory? JoinableTaskFactory
-    {
-        get => this.joinableTaskFactory;
-
-        set
-        {
-            this.ThrowIfConfigurationLocked();
-            this.joinableTaskFactory = value;
-        }
-    }
-
-    /// <summary>
-    /// Gets or sets the <see cref="JoinableTaskTokenTracker"/> to use to correlate <see cref="JoinableTask"/> tokens.
-    /// This property is only applicable when <see cref="JoinableTaskFactory"/> is <see langword="null" />.
-    /// </summary>
-    /// <value>Defaults to an instance shared with all other <see cref="JsonRpc"/> instances that do not otherwise set this value explicitly.</value>
-    /// <remarks>
-    /// <para>
-    /// This property is ignored when <see cref="JoinableTaskFactory"/> is set to a non-<see langword="null" /> value.
-    /// </para>
-    /// <para>
-    /// This property should only be set explicitly when in an advanced scenario where one process has many <see cref="JsonRpc"/> instances
-    /// that interact with multiple remote processes such that avoiding correlating <see cref="JoinableTask"/> tokens across <see cref="JsonRpc"/> instances
-    /// is undesirable.
-    /// </para>
-    /// </remarks>
-    public JoinableTaskTokenTracker JoinableTaskTracker
-    {
-        get => this.joinableTaskTracker;
-
-        set
-        {
-            Requires.NotNull(value, nameof(value));
-            this.ThrowIfConfigurationLocked();
-            this.joinableTaskTracker = value;
-        }
-    }
-
-    /// <summary>
     /// Gets a human-readable name that can be used to identify this <see cref="JsonRpc"/> instance.
     /// </summary>
     /// <remarks>
@@ -556,7 +459,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
 
     /// <summary>
     /// Gets or sets a value indicating whether configuration of this instance
-    /// can be changed after <see cref="StartListening"/> or <see cref="Attach(Stream, object)"/>
+    /// can be changed after <see cref="StartListening"/> or <see cref="Attach(Stream, IJsonRpcMessageFormatter, object?)"/>
     /// has been called.
     /// </summary>
     /// <value>The default is <see langword="false"/>.</value>
@@ -722,39 +625,43 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// <summary>
     /// Initializes a new instance of the <see cref="JsonRpc"/> class that uses
     /// <see cref="HeaderDelimitedMessageHandler"/> around messages serialized using the
-    /// <see cref="JsonMessageFormatter"/>, and immediately starts listening.
+    /// specified formatter, and immediately starts listening.
     /// </summary>
     /// <param name="stream">A bidirectional stream to send and receive RPC messages on.</param>
+    /// <param name="formatter">The formatter to use to serialize <see cref="JsonRpcMessage"/> instances.</param>
     /// <param name="target">An optional target object to invoke when incoming RPC requests arrive.</param>
     /// <returns>The initialized and listening <see cref="JsonRpc"/> object.</returns>
 #pragma warning disable RS0027 // API with optional parameter(s) should have the most parameters amongst its public overloads
-    [RequiresDynamicCode(RuntimeReasons.Formatters), RequiresUnreferencedCode(RuntimeReasons.Formatters)]
-    public static JsonRpc Attach(Stream stream, object? target = null)
+    [RequiresDynamicCode(RuntimeReasons.CloseGenerics)]
+    [RequiresUnreferencedCode(RuntimeReasons.UntypedRpcTarget)]
+    public static JsonRpc Attach(Stream stream, IJsonRpcMessageFormatter formatter, object? target = null)
 #pragma warning restore RS0027 // API with optional parameter(s) should have the most parameters amongst its public overloads
     {
         Requires.NotNull(stream, nameof(stream));
 
-        return Attach(stream, stream, target);
+        return Attach(stream, stream, formatter, target);
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="JsonRpc"/> class that uses
     /// <see cref="HeaderDelimitedMessageHandler"/> around messages serialized using the
-    /// <see cref="JsonMessageFormatter"/>, and immediately starts listening.
+    /// specified formatter, and immediately starts listening.
     /// </summary>
     /// <param name="sendingStream">The stream used to transmit messages. May be null.</param>
     /// <param name="receivingStream">The stream used to receive messages. May be null.</param>
+    /// <param name="formatter">The formatter to use to serialize <see cref="JsonRpcMessage"/> instances.</param>
     /// <param name="target">An optional target object to invoke when incoming RPC requests arrive.</param>
     /// <returns>The initialized and listening <see cref="JsonRpc"/> object.</returns>
-    [RequiresDynamicCode(RuntimeReasons.Formatters), RequiresUnreferencedCode(RuntimeReasons.Formatters)]
-    public static JsonRpc Attach(Stream? sendingStream, Stream? receivingStream, object? target = null)
+    [RequiresDynamicCode(RuntimeReasons.CloseGenerics)]
+    [RequiresUnreferencedCode(RuntimeReasons.UntypedRpcTarget)]
+    public static JsonRpc Attach(Stream? sendingStream, Stream? receivingStream, IJsonRpcMessageFormatter formatter, object? target = null)
     {
         if (sendingStream is null && receivingStream is null)
         {
             throw new ArgumentException(Resources.BothReadableWritableAreNull);
         }
 
-        var rpc = new JsonRpc(sendingStream, receivingStream, target);
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(sendingStream, receivingStream, formatter), target);
         try
         {
             if (receivingStream is not null)
@@ -776,6 +683,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// </summary>
     /// <typeparam name="T">The interface that describes the functions available on the remote end.</typeparam>
     /// <param name="stream">The bidirectional stream used to send and receive JSON-RPC messages.</param>
+    /// <param name="formatter">The formatter to use to serialize <see cref="JsonRpcMessage"/> instances.</param>
     /// <returns>
     /// An instance of the generated proxy.
     /// In addition to implementing <typeparamref name="T"/>, it also implements <see cref="IDisposable"/>
@@ -785,11 +693,11 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// Calls to this method are intercepted by a source generator and replaced with a NativeAOT-compatible method call
     /// <see href="https://microsoft.github.io/vs-streamjsonrpc/docs/nativeAOT.html">when the interceptor is enabled</see>.
     /// </remarks>
-    [RequiresDynamicCode(RuntimeReasons.Formatters), RequiresUnreferencedCode(RuntimeReasons.Formatters)]
-    public static T Attach<T>(Stream stream)
+    [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
+    public static T Attach<T>(Stream stream, IJsonRpcMessageFormatter formatter)
         where T : class
     {
-        return Attach<T>(stream, stream);
+        return Attach<T>(stream, stream, formatter);
     }
 
     /// <summary>
@@ -798,17 +706,18 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// <typeparam name="T">The interface that describes the functions available on the remote end.</typeparam>
     /// <param name="sendingStream">The stream used to transmit messages. May be null.</param>
     /// <param name="receivingStream">The stream used to receive messages. May be null.</param>
+    /// <param name="formatter">The formatter to use to serialize <see cref="JsonRpcMessage"/> instances.</param>
     /// <returns>
     /// An instance of the generated proxy.
     /// In addition to implementing <typeparamref name="T"/>, it also implements <see cref="IDisposable"/>
     /// and should be disposed of to close the connection.
     /// </returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
-    [RequiresDynamicCode(RuntimeReasons.Formatters), RequiresUnreferencedCode(RuntimeReasons.Formatters)]
-    public static T Attach<T>(Stream? sendingStream, Stream? receivingStream)
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
+    [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
+    public static T Attach<T>(Stream? sendingStream, Stream? receivingStream, IJsonRpcMessageFormatter formatter)
         where T : class
     {
-        var rpc = new JsonRpc(sendingStream, receivingStream);
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(sendingStream, receivingStream, formatter));
         T proxy = (T)rpc.CreateProxy(new ProxyInputs { ContractInterface = typeof(T) });
         rpc.StartListening();
         return proxy;
@@ -824,7 +733,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// In addition to implementing <typeparamref name="T"/>, it also implements <see cref="IDisposable"/>
     /// and should be disposed of to close the connection.
     /// </returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
     [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
     public static T Attach<T>(IJsonRpcMessageHandler handler)
         where T : class
@@ -843,7 +752,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// In addition to implementing <typeparamref name="T"/>, it also implements <see cref="IDisposable"/>
     /// and should be disposed of to close the connection.
     /// </returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
     [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
     public static T Attach<T>(IJsonRpcMessageHandler handler, JsonRpcProxyOptions? options)
         where T : class
@@ -859,7 +768,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// </summary>
     /// <typeparam name="T">The interface that describes the functions available on the remote end.</typeparam>
     /// <returns>An instance of the generated proxy.</returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
     [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
     public T Attach<T>()
         where T : class
@@ -873,7 +782,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// <typeparam name="T">The interface that describes the functions available on the remote end.</typeparam>
     /// <param name="options">A set of customizations for how the client proxy is wired up. If <see langword="null"/>, default options will be used.</param>
     /// <returns>An instance of the generated proxy.</returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
     [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
     public T Attach<T>(JsonRpcProxyOptions? options)
         where T : class
@@ -886,7 +795,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// </summary>
     /// <param name="interfaceType">The interface that describes the functions available on the remote end.</param>
     /// <returns>An instance of the generated proxy.</returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
     [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
     public object Attach(Type interfaceType) => this.Attach(interfaceType, options: null);
 
@@ -896,7 +805,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// <param name="interfaceType">The interface that describes the functions available on the remote end.</param>
     /// <param name="options">A set of customizations for how the client proxy is wired up. If <see langword="null"/>, default options will be used.</param>
     /// <returns>An instance of the generated proxy.</returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
     [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
     public object Attach(Type interfaceType, JsonRpcProxyOptions? options)
     {
@@ -910,7 +819,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// <param name="interfaceTypes">The interfaces that describes the functions available on the remote end.</param>
     /// <param name="options">A set of customizations for how the client proxy is wired up. If <see langword="null"/>, default options will be used.</param>
     /// <returns>An instance of the generated proxy.</returns>
-    /// <inheritdoc cref="Attach{T}(Stream)" path="/remarks"/>
+    /// <inheritdoc cref="Attach{T}(Stream, IJsonRpcMessageFormatter)" path="/remarks"/>
     [RequiresDynamicCode(RuntimeReasons.RefEmit), RequiresUnreferencedCode(RuntimeReasons.RefEmit)]
     public object Attach(ReadOnlySpan<Type> interfaceTypes, JsonRpcProxyOptions? options)
     {
@@ -1266,8 +1175,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// <exception cref="ConnectionLostException">Thrown when the connection is terminated (by either side) while the request is being transmitted.</exception>
     /// <exception cref="Exception">
     /// Any exception thrown by the <see cref="IJsonRpcMessageFormatter"/> (typically due to serialization failures).
-    /// When using <see cref="JsonMessageFormatter"/> this should be <see cref="JsonSerializationException"/>.
-    /// When using <see cref="MessagePackFormatter"/> this should be <see cref="T:MessagePack.MessagePackSerializationException"/>.
+    /// When using <see cref="NerdbankMessagePackFormatter"/> this should be <see cref="Nerdbank.MessagePack.MessagePackSerializationException"/>.
     /// </exception>
     public Task NotifyAsync(string targetName, object? argument)
 #pragma warning restore CA1200 // Avoid using cref tags with a prefix
@@ -1775,8 +1683,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     /// </exception>
     /// <exception cref="Exception">
     /// Any exception thrown by the <see cref="IJsonRpcMessageFormatter"/> (typically due to serialization failures).
-    /// When using <see cref="JsonMessageFormatter"/> this should be <see cref="JsonSerializationException"/>.
-    /// When using <see cref="MessagePackFormatter"/> this should be <see cref="T:MessagePack.MessagePackSerializationException"/>.
+    /// When using <see cref="NerdbankMessagePackFormatter"/> this should be <see cref="Nerdbank.MessagePack.MessagePackSerializationException"/>.
     /// </exception>
 #pragma warning disable CA1068 // CancellationToken parameters must come last
     protected async Task<TResult> InvokeCoreAsync<TResult>(RequestId id, string targetName, IReadOnlyList<object?>? arguments, IReadOnlyList<Type>? positionalArgumentDeclaredTypes, IReadOnlyDictionary<string, Type>? namedArgumentDeclaredTypes, CancellationToken cancellationToken, bool isParameterObject)
@@ -2122,7 +2029,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
 
         try
         {
-            using (CancellationTokenExtensions.CombinedCancellationToken cts = this.DisconnectedToken.CombineWith(cancellationToken))
+            using (CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(this.DisconnectedToken, cancellationToken))
             {
                 if (!request.IsResponseExpected)
                 {
@@ -2214,12 +2121,6 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
                     if (JsonRpcEventSource.Instance.IsEnabled(System.Diagnostics.Tracing.EventLevel.Verbose, System.Diagnostics.Tracing.EventKeywords.None))
                     {
                         JsonRpcEventSource.Instance.SendingRequest(request.RequestId.NumberIfPossibleForEvent, request.Method, JsonRpcEventSource.GetArgumentsString(request));
-                    }
-
-                    string? parentToken = this.JoinableTaskFactory is not null ? this.JoinableTaskFactory.Context.Capture() : this.JoinableTaskTracker.Token;
-                    if (parentToken is not null)
-                    {
-                        request.TrySetTopLevelProperty(JoinableTaskTokenHeaderName, parentToken);
                     }
 
                     // IMPORTANT: This should be the first await in this async code path.
@@ -2370,23 +2271,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
                     }
                 }
 
-                request.TryGetTopLevelProperty<string>(JoinableTaskTokenHeaderName, out string? parentToken);
-                if (this.JoinableTaskFactory is null)
-                {
-                    this.JoinableTaskTracker.Token = parentToken;
-                }
-
-                if (this.JoinableTaskFactory is null || parentToken is null)
-                {
-                    return await this.DispatchRequestAsync(request, targetMethod, cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    return await this.JoinableTaskFactory.RunAsync(
-                        async () => await this.DispatchRequestAsync(request, targetMethod, cancellationToken).ConfigureAwait(false),
-                        parentToken,
-                        JoinableTaskCreationOptions.None);
-                }
+                return await this.DispatchRequestAsync(request, targetMethod, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -2690,9 +2575,9 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
     private async Task JsonRpcDisconnectedShutdownAsync(JsonRpcDisconnectedEventArgs eventArgs)
     {
         Task messageHandlerDisposal = Task.CompletedTask;
-        if (this.MessageHandler is Microsoft.VisualStudio.Threading.IAsyncDisposable asyncDisposableMessageHandler)
+        if (this.MessageHandler is IAsyncDisposable asyncDisposableMessageHandler)
         {
-            messageHandlerDisposal = asyncDisposableMessageHandler.DisposeAsync();
+            messageHandlerDisposal = asyncDisposableMessageHandler.DisposeAsync().AsTask();
         }
         else if (this.MessageHandler is IDisposable disposableMessageHandler)
         {
@@ -2779,7 +2664,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
                 {
                     this.OnJsonRpcDisconnected(new JsonRpcDisconnectedEventArgs(
                         string.Format(CultureInfo.CurrentCulture, Resources.ReadingJsonRpcStreamFailed, exception.GetType().Name, exception.Message),
-                        exception is JsonException ? DisconnectedReason.ParseError : DisconnectedReason.StreamError,
+                        exception is System.Text.Json.JsonException or Nerdbank.MessagePack.MessagePackSerializationException ? DisconnectedReason.ParseError : DisconnectedReason.StreamError,
                         exception));
                     return;
                 }
@@ -2936,7 +2821,7 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
                         this.OnResponseReceived(rpc);
 
                         // Complete the caller's request with the response asynchronously so it doesn't delay handling of other JsonRpc messages.
-                        await TaskScheduler.Default.SwitchTo(alwaysYield: true);
+                        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                         data.CompletionHandler(rpc);
                         data = null; // avoid invoking again if we throw later
                     }
@@ -3020,30 +2905,6 @@ public class JsonRpc : IDisposableObservable, IJsonRpcFormatterCallbacks, IJsonR
         if (this.HasListeningStarted && !this.AllowModificationWhileListening)
         {
             Verify.FailOperation(Resources.MustNotBeListening);
-        }
-    }
-
-    /// <summary>
-    /// An object that correlates <see cref="JoinableTask"/> tokens within and between <see cref="JsonRpc"/> instances
-    /// within a process that does <em>not</em> use <see cref="JoinableTaskFactory"/>,
-    /// for purposes of mitigating deadlocks in processes that <em>do</em> use <see cref="JoinableTaskFactory"/>.
-    /// </summary>
-    public class JoinableTaskTokenTracker
-    {
-        /// <summary>
-        /// The default instance to use.
-        /// </summary>
-        internal static readonly JoinableTaskTokenTracker Default = new JoinableTaskTokenTracker();
-
-        /// <summary>
-        /// Carries the value from a <see cref="JoinableTaskTokenHeaderName"/> when <see cref="JoinableTaskFactory"/> has not been set.
-        /// </summary>
-        private readonly System.Threading.AsyncLocal<string?> joinableTaskTokenWithoutJtf = new();
-
-        internal string? Token
-        {
-            get => this.joinableTaskTokenWithoutJtf.Value;
-            set => this.joinableTaskTokenWithoutJtf.Value = value;
         }
     }
 

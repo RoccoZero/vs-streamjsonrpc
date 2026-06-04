@@ -24,20 +24,6 @@ public class WebSocketMessageHandler : MessageHandlerBase, IJsonRpcMessageBuffer
     private IJsonRpcMessageBufferManager? bufferedMessage;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="WebSocketMessageHandler"/> class
-    /// that uses the <see cref="JsonMessageFormatter"/> to serialize messages as textual JSON.
-    /// </summary>
-    /// <param name="webSocket">
-    /// The <see cref="System.Net.WebSockets.WebSocket"/> used to communicate.
-    /// This will <em>not</em> be automatically disposed of with this <see cref="WebSocketMessageHandler"/>.
-    /// </param>
-    [RequiresDynamicCode(RuntimeReasons.Formatters), RequiresUnreferencedCode(RuntimeReasons.Formatters)]
-    public WebSocketMessageHandler(WebSocket webSocket)
-        : this(webSocket, new JsonMessageFormatter())
-    {
-    }
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="WebSocketMessageHandler"/> class.
     /// </summary>
     /// <param name="webSocket">
@@ -144,8 +130,7 @@ public class WebSocketMessageHandler : MessageHandlerBase, IJsonRpcMessageBuffer
             this.Formatter.Serialize(contentSequenceBuilder, content);
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Some formatters (e.g. MessagePackFormatter) needs the encoded form in order to produce JSON for tracing.
-            // Other formatters (e.g. JsonMessageFormatter) would prefer to do its own tracing while it still has a JToken.
+            // Some formatters need the encoded form in order to produce JSON for tracing.
             // We only help the formatters that need the byte-encoded form here. The rest can do it themselves.
             if (this.Formatter is IJsonRpcFormatterTracingCallbacks tracer)
             {

@@ -4,7 +4,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
-using Microsoft.VisualStudio.Threading;
 using Nerdbank.Streams;
 
 namespace StreamJsonRpc.Reflection;

@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Serialization;
-using Microsoft.VisualStudio.Threading;
 
 public abstract class TestBase : IDisposable
 {

@@ -112,8 +112,7 @@ public class NewLineDelimitedMessageHandler : PipeMessageHandler
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Some formatters (e.g. MessagePackFormatter) needs the encoded form in order to produce JSON for tracing.
-        // Other formatters (e.g. JsonMessageFormatter) would prefer to do its own tracing while it still has a JToken.
+        // Some formatters need the encoded form in order to produce JSON for tracing.
         // We only help the formatters that need the byte-encoded form here. The rest can do it themselves.
         if (this.Formatter is IJsonRpcFormatterTracingCallbacks tracer)
         {

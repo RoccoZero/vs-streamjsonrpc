@@ -16,7 +16,7 @@ public partial class ShortLivedConnectionBenchmarks
 {
     private const int Iterations = 1000;
 
-    [Params("JSON", "MessagePack", "NerdbankMessagePack")]
+    [Params("NerdbankMessagePack")]
     public string Formatter { get; set; } = null!;
 
     [Benchmark(OperationsPerInvoke = Iterations)]
@@ -39,8 +39,6 @@ public partial class ShortLivedConnectionBenchmarks
         {
             return this.Formatter switch
             {
-                "JSON" => new HeaderDelimitedMessageHandler(pipe, new JsonMessageFormatter()),
-                "MessagePack" => new LengthHeaderMessageHandler(pipe, new MessagePackFormatter()),
                 "NerdbankMessagePack" => new LengthHeaderMessageHandler(pipe, new NerdbankMessagePackFormatter() { TypeShapeProvider = GeneratedTypeShapeProvider }),
                 _ => throw Assumes.NotReachable(),
             };

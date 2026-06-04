@@ -5,7 +5,7 @@ namespace Proxies
         static async Task WithoutProxies(Stream rpcStream)
         {
             #region WithoutProxies
-            using JsonRpc jsonRpc = JsonRpc.Attach(rpcStream);
+            using JsonRpc jsonRpc = new(new LengthHeaderMessageHandler(rpcStream, rpcStream, CreateFormatter()));
             int sum = await jsonRpc.InvokeAsync<int>("AddAsync", 2, 5);
             #endregion
         }
@@ -13,12 +13,20 @@ namespace Proxies
         #region WithProxies
         static async Task WithProxies(Stream rpcStream)
         {
-            ICalculator calc = JsonRpc.Attach<ICalculator>(rpcStream);
+            ICalculator calc = JsonRpc.Attach<ICalculator>(new LengthHeaderMessageHandler(rpcStream, rpcStream, CreateFormatter()));
             using (calc as IDisposable)
             {
                 int sum = await calc.AddAsync(2, 5);
             }
         }
+
+        static IJsonRpcMessageFormatter CreateFormatter() => new NerdbankMessagePackFormatter()
+        {
+            TypeShapeProvider = Witness.GeneratedTypeShapeProvider,
+        };
+
+        [GenerateShapeFor<int>]
+        private partial class Witness;
 
         [JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
         internal partial interface ICalculator

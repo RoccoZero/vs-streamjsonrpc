@@ -8,9 +8,17 @@ namespace StreamJsonRpc0004.Violation
         {
         }
 
+        static IJsonRpcMessageFormatter CreateFormatter() => new NerdbankMessagePackFormatter()
+        {
+            TypeShapeProvider = Witness.GeneratedTypeShapeProvider,
+        };
+
+        [GenerateShapeFor<int>]
+        private partial class Witness;
+
         void Foo(Stream s)
         {
-            MyService proxy = JsonRpc.Attach<MyService>(s); // StreamJsonRpc0004 diagnostic here
+            MyService proxy = JsonRpc.Attach<MyService>(new LengthHeaderMessageHandler(s, s, CreateFormatter())); // StreamJsonRpc0004 diagnostic here
             using (proxy as IDisposable)
             {
             }
@@ -30,9 +38,17 @@ namespace StreamJsonRpc0004.Fix
         {
         }
 
+        static IJsonRpcMessageFormatter CreateFormatter() => new NerdbankMessagePackFormatter()
+        {
+            TypeShapeProvider = Witness.GeneratedTypeShapeProvider,
+        };
+
+        [GenerateShapeFor<int>]
+        private partial class Witness;
+
         void Foo(Stream s)
         {
-            IMyService proxy = JsonRpc.Attach<IMyService>(s);
+            IMyService proxy = JsonRpc.Attach<IMyService>(new LengthHeaderMessageHandler(s, s, CreateFormatter()));
             using (proxy as IDisposable)
             {
             }

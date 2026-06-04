@@ -17,7 +17,7 @@ public partial class InvokeBenchmarks
     private JsonRpc clientRpc = null!;
     private JsonRpc serverRpc = null!;
 
-    [Params("JSON", "MessagePack", "NerdbankMessagePack")]
+    [Params("NerdbankMessagePack")]
     public string Formatter { get; set; } = null!;
 
     [GlobalSetup]
@@ -35,8 +35,6 @@ public partial class InvokeBenchmarks
         {
             return this.Formatter switch
             {
-                "JSON" => new HeaderDelimitedMessageHandler(pipe, new JsonMessageFormatter()),
-                "MessagePack" => new LengthHeaderMessageHandler(pipe, new MessagePackFormatter()),
                 "NerdbankMessagePack" => new LengthHeaderMessageHandler(pipe, new NerdbankMessagePackFormatter() { TypeShapeProvider = GeneratedTypeShapeProvider }),
                 _ => throw Assumes.NotReachable(),
             };

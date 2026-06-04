@@ -8,5 +8,5 @@ public partial class WebSocketMessageHandlerNerdbankMessagePackTests : WebSocket
     }
 
     [GenerateShapeFor<bool>]
-    private partial class Witness;
+    internal partial class Witness;
 }

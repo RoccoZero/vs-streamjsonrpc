@@ -9,7 +9,6 @@ using System.Reflection.Emit;
 #if NET
 using System.Runtime.Loader;
 #endif
-using Microsoft.VisualStudio.Threading;
 using StreamJsonRpc.Reflection;
 using CodeGenHelpers = StreamJsonRpc.Reflection.CodeGenHelpers;
 
@@ -1094,33 +1093,29 @@ internal static class ProxyGeneration
 
         private class AsyncEnumeratorProxy : IAsyncEnumerator<T>
         {
-            private readonly AsyncLazy<IAsyncEnumerator<T>> enumeratorLazy;
+            private readonly Lazy<Task<IAsyncEnumerator<T>>> enumeratorLazy;
 
             internal AsyncEnumeratorProxy(Task<IAsyncEnumerable<T>> enumerableTask, CancellationToken cancellationToken)
             {
-                this.enumeratorLazy = new AsyncLazy<IAsyncEnumerator<T>>(
-                    async () =>
-                    {
-#pragma warning disable VSTHRD003 // Avoid awaiting foreign Tasks
-                        IAsyncEnumerable<T> enumerable = await enumerableTask.ConfigureAwait(false);
-#pragma warning restore VSTHRD003 // Avoid awaiting foreign Tasks
-                        return enumerable.GetAsyncEnumerator(cancellationToken);
-                    },
-                    joinableTaskFactory: null);
+                this.enumeratorLazy = new Lazy<Task<IAsyncEnumerator<T>>>(async () =>
+                {
+                    IAsyncEnumerable<T> enumerable = await enumerableTask.ConfigureAwait(false);
+                    return enumerable.GetAsyncEnumerator(cancellationToken);
+                });
             }
 
             public T Current
             {
                 get
                 {
-                    Verify.Operation(this.enumeratorLazy.IsValueFactoryCompleted, "Await MoveNextAsync first.");
-                    return this.enumeratorLazy.GetValue().Current;
+                    Verify.Operation(this.enumeratorLazy.IsValueCreated && this.enumeratorLazy.Value.IsCompletedSuccessfully, "Await MoveNextAsync first.");
+                    return this.enumeratorLazy.Value.Result.Current;
                 }
             }
 
             public async ValueTask<bool> MoveNextAsync()
             {
-                IAsyncEnumerator<T> enumerator = await this.enumeratorLazy.GetValueAsync().ConfigureAwait(false);
+                IAsyncEnumerator<T> enumerator = await this.enumeratorLazy.Value.ConfigureAwait(false);
                 return await enumerator.MoveNextAsync().ConfigureAwait(false);
             }
 
@@ -1128,7 +1123,7 @@ internal static class ProxyGeneration
             {
                 // Even if we haven't been asked for the iterator yet, the server has (or soon may), so we must acquire it
                 // and dispose of it so that we don't incur a memory leak on the server.
-                IAsyncEnumerator<T> enumerator = await this.enumeratorLazy.GetValueAsync().ConfigureAwait(false);
+                IAsyncEnumerator<T> enumerator = await this.enumeratorLazy.Value.ConfigureAwait(false);
                 await enumerator.DisposeAsync().ConfigureAwait(false);
             }
         }

@@ -1,5 +1,4 @@
 using System.IO.Pipelines;
-using Microsoft.VisualStudio.Threading;
 using Nerdbank.Streams;
 using Xunit;
 
@@ -40,7 +39,7 @@ public partial class Extensibility
         await Task.WhenAll(
             this.NBMsgPackClient(clientPipe, TestContext.Current.CancellationToken),
             this.NBMsgPackServer(serverPipe, TestContext.Current.CancellationToken))
-            .WithCancellation(TestContext.Current.CancellationToken);
+            .WaitAsync(TestContext.Current.CancellationToken);
     }
 
     IJsonRpcMessageFormatter CreateNBMsgPackFormatter() =>

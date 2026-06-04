@@ -7,7 +7,6 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Threading.Tasks.Dataflow;
-using Microsoft.VisualStudio.Threading;
 using Nerdbank.Streams;
 using PolyType;
 using StreamJsonRpc.Protocol;

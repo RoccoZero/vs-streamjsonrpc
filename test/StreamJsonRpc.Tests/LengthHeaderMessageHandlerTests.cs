@@ -3,7 +3,7 @@
 
 using Nerdbank.Streams;
 
-public class LengthHeaderMessageHandlerTests : TestBase
+public partial class LengthHeaderMessageHandlerTests : TestBase
 {
     private SimplexStream halfDuplexStream = new SimplexStream();
     private LengthHeaderMessageHandler handler;
@@ -11,13 +11,13 @@ public class LengthHeaderMessageHandlerTests : TestBase
     public LengthHeaderMessageHandlerTests(ITestOutputHelper logger)
         : base(logger)
     {
-        this.handler = new LengthHeaderMessageHandler(this.halfDuplexStream, this.halfDuplexStream, new JsonMessageFormatter());
+        this.handler = new LengthHeaderMessageHandler(this.halfDuplexStream, this.halfDuplexStream, CreateFormatter());
     }
 
     [Fact]
     public void Ctor_NullPipe()
     {
-        Assert.Throws<ArgumentNullException>(() => new LengthHeaderMessageHandler(null!, new JsonMessageFormatter()));
+        Assert.Throws<ArgumentNullException>(() => new LengthHeaderMessageHandler(null!, CreateFormatter()));
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public class LengthHeaderMessageHandlerTests : TestBase
     [Fact]
     public void Ctor_NullWriter()
     {
-        this.handler = new LengthHeaderMessageHandler(null, new MemoryStream().UsePipeReader(cancellationToken: TestContext.Current.CancellationToken), new JsonMessageFormatter());
+        this.handler = new LengthHeaderMessageHandler(null, new MemoryStream().UsePipeReader(cancellationToken: TestContext.Current.CancellationToken), CreateFormatter());
         Assert.True(this.handler.CanRead);
         Assert.False(this.handler.CanWrite);
     }
@@ -37,7 +37,7 @@ public class LengthHeaderMessageHandlerTests : TestBase
     [Fact]
     public void Ctor_NullReader()
     {
-        this.handler = new LengthHeaderMessageHandler(new MemoryStream().UsePipeWriter(cancellationToken: TestContext.Current.CancellationToken), null, new JsonMessageFormatter());
+        this.handler = new LengthHeaderMessageHandler(new MemoryStream().UsePipeWriter(cancellationToken: TestContext.Current.CancellationToken), null, CreateFormatter());
         Assert.False(this.handler.CanRead);
         Assert.True(this.handler.CanWrite);
     }
@@ -45,7 +45,7 @@ public class LengthHeaderMessageHandlerTests : TestBase
     [Fact]
     public void Ctor_NullWriteStream()
     {
-        this.handler = new LengthHeaderMessageHandler(null, new MemoryStream(), new JsonMessageFormatter());
+        this.handler = new LengthHeaderMessageHandler(null, new MemoryStream(), CreateFormatter());
         Assert.True(this.handler.CanRead);
         Assert.False(this.handler.CanWrite);
     }
@@ -53,7 +53,7 @@ public class LengthHeaderMessageHandlerTests : TestBase
     [Fact]
     public void Ctor_NullReadStream()
     {
-        this.handler = new LengthHeaderMessageHandler(new MemoryStream(), null, new JsonMessageFormatter());
+        this.handler = new LengthHeaderMessageHandler(new MemoryStream(), null, CreateFormatter());
         Assert.False(this.handler.CanRead);
         Assert.True(this.handler.CanWrite);
     }
@@ -73,4 +73,9 @@ public class LengthHeaderMessageHandlerTests : TestBase
         var commuted = (JsonRpcRequest?)await this.handler.ReadAsync(this.TimeoutToken);
         Assert.Equal(original.Method, commuted!.Method);
     }
+
+    private static NerdbankMessagePackFormatter CreateFormatter() => new() { TypeShapeProvider = Witness.GeneratedTypeShapeProvider };
+
+    [PolyType.GenerateShapeFor<bool>]
+    private partial class Witness;
 }

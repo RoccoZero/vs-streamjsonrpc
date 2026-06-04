@@ -8,7 +8,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
-using Microsoft.VisualStudio.Threading;
 using PolyType;
 using PolyType.Abstractions;
 using PolyType.Utilities;

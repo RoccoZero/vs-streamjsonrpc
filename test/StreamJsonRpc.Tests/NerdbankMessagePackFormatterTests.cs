@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics;
 using System.Runtime.Serialization;
-using Microsoft.VisualStudio.Threading;
 using Nerdbank.MessagePack;
 using Nerdbank.Streams;
 using PolyType.ReflectionProvider;

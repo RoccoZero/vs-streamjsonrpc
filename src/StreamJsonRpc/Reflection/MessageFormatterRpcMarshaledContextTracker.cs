@@ -8,7 +8,6 @@ using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Runtime.Serialization;
-using Microsoft.VisualStudio.Threading;
 using PolyType;
 using PolyType.Abstractions;
 using static System.FormattableString;
@@ -584,7 +583,6 @@ internal abstract partial class MessageFormatterRpcMarshaledContextTracker
     [GenerateShape]
     internal partial struct MarshalToken
     {
-        [MessagePack.SerializationConstructor]
         public MarshalToken(int marshaled, long handle, string? lifetime = null, int[]? optionalInterfaces = null)
         {
             this.Marshaled = marshaled;
